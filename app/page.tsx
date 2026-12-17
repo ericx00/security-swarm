@@ -1,6 +1,6 @@
 import Link from 'next/link'
 import { CATEGORY_NAMES } from '@/lib/categories'
-import { best, headline, isReady, okTools, pct, presentCategories, results, toolName, type ReadyResults } from '@/lib/results'
+import { best, headline, isReady, okTools, pct, presentCategories, results, shortVersion, toolName, type ReadyResults } from '@/lib/results'
 import { BENCHMARK_URL, REPO_URL } from '@/lib/site'
 import { Pending } from './pending'
 import { Scatter } from './scatter'
@@ -214,7 +214,7 @@ function Findings({ r }: { r: ReadyResults }) {
                       {t.name}
                     </a>
                   </th>
-                  <td className="mono">{t.status === 'ok' ? t.version : <span className="badge warn">did not run</span>}</td>
+                  <td className="mono">{t.status === 'ok' ? shortVersion(t.version) : <span className="badge warn">did not run</span>}</td>
                   <td className="num">{t.findings.toLocaleString('en-KE')}</td>
                   <td className="num">{t.mapped.toLocaleString('en-KE')}</td>
                 </tr>
