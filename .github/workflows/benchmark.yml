@@ -70,7 +70,7 @@ jobs:
           source-root: bench
       - name: Build
         working-directory: bench
-        run: mvn -B -q -DskipTests compile
+        run: mvn -B -q -DskipTests -Dspotless.skip=true -Dspotless.apply.skip=true compile
       - uses: github/codeql-action/analyze@v4
         with:
           output: codeql-out
@@ -103,8 +103,9 @@ jobs:
           cache-dependency-path: bench/pom.xml
       - name: Scan
         working-directory: bench
-        # The Benchmark's own findsecbugs profile, with its security-only filter.
-        run: mvn -B -q -DskipTests compile -Pfindsecbugs
+        # The Benchmark's own findsecbugs profile, with its security-only filter. Spotless (a code
+        # formatter bound to the build) needs the full git history, so it is skipped.
+        run: mvn -B -q -DskipTests -Dspotless.skip=true -Dspotless.apply.skip=true compile -Pfindsecbugs
       - name: Collect
         run: |
           mkdir -p reports
