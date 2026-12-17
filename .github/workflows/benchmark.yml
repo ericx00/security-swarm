@@ -213,5 +213,6 @@ jobs:
             echo "Nothing changed."
           else
             git commit -m "Update benchmark results"
+            git pull --rebase origin "${GITHUB_REF_NAME}"
             git push
           fi
