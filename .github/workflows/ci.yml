@@ -1,0 +1,41 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      NEXT_TELEMETRY_DISABLED: '1'
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+
+  action:
+    # Runs the published action on two small reports, so a change that breaks it shows up here.
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - id: swarm
+        uses: ./
+        with:
+          reports: tests/fixtures/a.sarif tests/fixtures/b.sarif
+          output: merged.sarif
+      - run: |
+          test "$(jq '.runs[0].results | length' merged.sarif)" = 2
+          test "$(jq '.runs[0].results[0].properties.agreement' merged.sarif)" = 2

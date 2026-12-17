@@ -1,0 +1,216 @@
+name: Run the swarm on the OWASP Benchmark
+
+# Runs five free scanners on the OWASP Benchmark for Java, scores each one and the ways of combining
+# them, and commits data/results.json. The push redeploys the site. Every scanner runs in its own
+# job, so one that breaks does not stop the others; the scoring job marks it as failed.
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '17 3 1 * *' # monthly, to follow new scanner and rule releases
+
+permissions:
+  contents: read
+
+concurrency:
+  group: benchmark
+  cancel-in-progress: false
+
+env:
+  # The Benchmark commit under test. Results name it, so a change here is a new experiment.
+  BENCHMARK_REPO: OWASP-Benchmark/BenchmarkJava
+  BENCHMARK_COMMIT: a4e11b72692b22bc7b50f2bfe9c1862cc05e2797
+  SEMGREP_VERSION: 1.189.0
+
+jobs:
+  semgrep:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          repository: ${{ env.BENCHMARK_REPO }}
+          ref: ${{ env.BENCHMARK_COMMIT }}
+          path: bench
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+      - run: pip install "semgrep==$SEMGREP_VERSION"
+      - name: Scan
+        run: |
+          mkdir -p reports
+          semgrep scan --config p/java --config p/security-audit --metrics=off --sarif \
+            --output reports/semgrep.sarif bench/src/main/java
+          semgrep --version > reports/semgrep.version.txt
+      - uses: actions/upload-artifact@v5
+        with:
+          name: report-semgrep
+          path: reports/
+
+  codeql:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          repository: ${{ env.BENCHMARK_REPO }}
+          ref: ${{ env.BENCHMARK_COMMIT }}
+          path: bench
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: maven
+          cache-dependency-path: bench/pom.xml
+      - id: init
+        uses: github/codeql-action/init@v4
+        with:
+          languages: java-kotlin
+          build-mode: manual
+          queries: security-extended
+          source-root: bench
+      - name: Build
+        working-directory: bench
+        run: mvn -B -q -DskipTests compile
+      - uses: github/codeql-action/analyze@v4
+        with:
+          output: codeql-out
+          upload: never
+          category: benchmark
+      - name: Collect
+        run: |
+          mkdir -p reports
+          cp "$(ls codeql-out/*.sarif | head -1)" reports/codeql.sarif
+          "${{ steps.init.outputs.codeql-path }}" version --format=terse > reports/codeql.version.txt
+      - uses: actions/upload-artifact@v5
+        with:
+          name: report-codeql
+          path: reports/
+
+  findsecbugs:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          repository: ${{ env.BENCHMARK_REPO }}
+          ref: ${{ env.BENCHMARK_COMMIT }}
+          path: bench
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: maven
+          cache-dependency-path: bench/pom.xml
+      - name: Scan
+        working-directory: bench
+        # The Benchmark's own findsecbugs profile, with its security-only filter.
+        run: mvn -B -q -DskipTests compile -Pfindsecbugs
+      - name: Collect
+        run: |
+          mkdir -p reports
+          cp bench/target/spotbugsXml.xml reports/findsecbugs.xml
+          v=$(grep -A2 'findsecbugs-plugin' bench/pom.xml | grep -o '<version>[^<]*' | head -1 | sed 's/<version>//')
+          echo "FindSecBugs $v" > reports/findsecbugs.version.txt
+      - uses: actions/upload-artifact@v5
+        with:
+          name: report-findsecbugs
+          path: reports/
+
+  bearer:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          repository: ${{ env.BENCHMARK_REPO }}
+          ref: ${{ env.BENCHMARK_COMMIT }}
+          path: bench
+      - name: Scan
+        run: |
+          mkdir -p reports && chmod 777 reports
+          docker pull -q bearer/bearer:latest
+          # Bearer exits with status 1 when it finds anything, so only a missing report is a failure.
+          docker run --rm -v "$PWD/bench:/src:ro" -v "$PWD/reports:/out" bearer/bearer:latest \
+            scan /src/src/main --format json --output /out/bearer.bearer.json --quiet --exit-code 0 || true
+          test -s reports/bearer.bearer.json
+          docker run --rm bearer/bearer:latest version | head -1 > reports/bearer.version.txt
+      - uses: actions/upload-artifact@v5
+        with:
+          name: report-bearer
+          path: reports/
+
+  opentaint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          repository: ${{ env.BENCHMARK_REPO }}
+          ref: ${{ env.BENCHMARK_COMMIT }}
+          path: bench
+      - name: Scan
+        run: |
+          mkdir -p reports && chmod 777 reports && chmod -R a+w bench
+          docker pull -q ghcr.io/seqra/opentaint:latest
+          docker run --rm -v "$PWD/bench:/project" -v "$PWD/reports:/out" ghcr.io/seqra/opentaint:latest \
+            opentaint scan --severity error --severity warning --severity note --output /out/opentaint.sarif /project
+          test -s reports/opentaint.sarif
+          docker run --rm ghcr.io/seqra/opentaint:latest opentaint --version | tail -1 > reports/opentaint.version.txt
+      - uses: actions/upload-artifact@v5
+        with:
+          name: report-opentaint
+          path: reports/
+
+  score:
+    needs: [semgrep, codeql, findsecbugs, bearer, opentaint]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/checkout@v5
+        with:
+          repository: ${{ env.BENCHMARK_REPO }}
+          ref: ${{ env.BENCHMARK_COMMIT }}
+          path: bench
+          sparse-checkout: expectedresults-1.2.csv
+          sparse-checkout-cone-mode: false
+      - uses: actions/download-artifact@v6
+        with:
+          pattern: report-*
+          path: reports
+          merge-multiple: true
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Score
+        run: |
+          ls -la reports
+          node scripts/score.ts --expected bench/expectedresults-1.2.csv --reports reports \
+            --benchmark-commit "$BENCHMARK_COMMIT" --out data/results.json
+      - name: Merge the reports with the swarm action's own code
+        run: |
+          node scripts/merge.ts --out swarm.sarif --min-agreement 1 $(ls reports/*.sarif reports/*.xml reports/*.bearer.json 2>/dev/null)
+      - run: npm test
+      - run: npm run typecheck
+      - uses: actions/upload-artifact@v5
+        with:
+          name: all-reports
+          path: |
+            reports/
+            swarm.sarif
+      - name: Commit the results
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add data/results.json
+          if git diff --cached --quiet; then
+            echo "Nothing changed."
+          else
+            git commit -m "Update benchmark results"
+            git push
+          fi

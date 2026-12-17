@@ -1,0 +1,33 @@
+name: Security swarm merge
+description: Merge the reports of several free security scanners into one SARIF log that says how many tools agree on each issue.
+author: Erick Muteti
+branding:
+  icon: shield
+  color: purple
+inputs:
+  reports:
+    description: Space-separated paths to SARIF logs, SpotBugs XML reports, or Bearer JSON reports (*.bearer.json).
+    required: true
+  output:
+    description: Where to write the merged SARIF log.
+    default: swarm.sarif
+  min-agreement:
+    description: Leave out issues that fewer tools than this report.
+    default: '1'
+outputs:
+  sarif:
+    description: Path of the merged SARIF log.
+    value: ${{ inputs.output }}
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v5
+      with:
+        node-version: 24
+    - name: Merge the reports
+      shell: bash
+      env:
+        REPORTS: ${{ inputs.reports }}
+        OUTPUT: ${{ inputs.output }}
+        MIN_AGREEMENT: ${{ inputs.min-agreement }}
+      run: node "$GITHUB_ACTION_PATH/scripts/merge.ts" --out "$OUTPUT" --min-agreement "$MIN_AGREEMENT" $REPORTS

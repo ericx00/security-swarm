@@ -1,0 +1,42 @@
+{
+ "version": "2.1.0",
+ "runs": [
+  {
+   "tool": {
+    "driver": {
+     "name": "tool-b",
+     "rules": [
+      {
+       "id": "java/sql-injection",
+       "properties": {
+        "tags": [
+         "external/cwe/cwe-089"
+        ]
+       }
+      }
+     ]
+    }
+   },
+   "results": [
+    {
+     "ruleId": "java/sql-injection",
+     "message": {
+      "text": "m"
+     },
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "app/Login.java"
+        },
+        "region": {
+         "startLine": 42
+        }
+       }
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

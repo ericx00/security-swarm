@@ -1,0 +1,60 @@
+{
+ "version": "2.1.0",
+ "runs": [
+  {
+   "tool": {
+    "driver": {
+     "name": "tool-a",
+     "rules": [
+      {
+       "id": "sqli",
+       "properties": {
+        "tags": [
+         "CWE-89"
+        ]
+       }
+      }
+     ]
+    }
+   },
+   "results": [
+    {
+     "ruleId": "sqli",
+     "message": {
+      "text": "m"
+     },
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "src/main/java/app/Login.java"
+        },
+        "region": {
+         "startLine": 40
+        }
+       }
+      }
+     ]
+    },
+    {
+     "ruleId": "sqli",
+     "message": {
+      "text": "m"
+     },
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "src/main/java/app/Other.java"
+        },
+        "region": {
+         "startLine": 7
+        }
+       }
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}
