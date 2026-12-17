@@ -1,10 +1,15 @@
 import type { StrategyRow } from '@/lib/results'
 import { pct } from '@/lib/results'
 
-const W = 560
+const W = 660
 const H = 420
-const PAD = { left: 56, right: 16, top: 16, bottom: 52 }
-const x = (fpr: number) => PAD.left + fpr * (W - PAD.left - PAD.right)
+const PLOT = 380
+const PAD = { left: 56, top: 16, bottom: 52 }
+/** Labels sit in a column right of the plot, each joined to its point by a thin line, so points that
+ * land close together (several tools find every real flaw) never hide each other's names. */
+const LABEL_X = PAD.left + PLOT + 28
+const GAP = 17
+const x = (fpr: number) => PAD.left + fpr * PLOT
 const y = (tpr: number) => H - PAD.bottom - tpr * (H - PAD.top - PAD.bottom)
 
 /**
@@ -14,16 +19,12 @@ const y = (tpr: number) => H - PAD.bottom - tpr * (H - PAD.top - PAD.bottom)
  */
 export function Scatter({ rows, title }: { rows: StrategyRow[]; title: string }) {
   const ticks = [0, 0.25, 0.5, 0.75, 1]
-  // Labels on the same side of the chart are pushed apart so they never overlap.
+  const order = [...rows].sort((a, b) => b.overall.tpr - a.overall.tpr || a.overall.fpr - b.overall.fpr)
   const labelY = new Map<string, number>()
-  for (const side of [true, false]) {
-    const group = rows
-      .filter((r) => (x(r.overall.fpr) < W - 170) === side)
-      .map((r) => ({ id: r.id, y: y(r.overall.tpr) + 4 }))
-      .sort((a, b) => a.y - b.y)
-    for (let i = 1; i < group.length; i++) group[i]!.y = Math.max(group[i]!.y, group[i - 1]!.y + 15)
-    for (const g of group) labelY.set(g.id, Math.min(g.y, H - PAD.bottom - 2))
-  }
+  const ys = order.map((r) => y(r.overall.tpr))
+  for (let i = 1; i < ys.length; i++) ys[i] = Math.max(ys[i]!, ys[i - 1]! + GAP)
+  const overflow = Math.max(0, ys[ys.length - 1]! - (H - PAD.bottom))
+  order.forEach((r, i) => labelY.set(r.id, Math.max(PAD.top + 4, ys[i]! - overflow)))
   return (
     <figure className="scatter">
       <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-labelledby="scatter-title scatter-desc">
@@ -56,7 +57,7 @@ export function Scatter({ rows, title }: { rows: StrategyRow[]; title: string })
         {rows.map((r) => {
           const cx = x(r.overall.fpr)
           const cy = y(r.overall.tpr)
-          const right = cx < W - 170
+          const ly = labelY.get(r.id)!
           return (
             <g key={r.id} className={`pt pt-${r.kind}`}>
               {r.kind === 'tool' ? (
@@ -66,7 +67,8 @@ export function Scatter({ rows, title }: { rows: StrategyRow[]; title: string })
               ) : (
                 <path d={`M${cx} ${cy - 8} L${cx + 8} ${cy} L${cx} ${cy + 8} L${cx - 8} ${cy} Z`} />
               )}
-              <text x={right ? cx + 11 : cx - 11} y={labelY.get(r.id)} textAnchor={right ? 'start' : 'end'}>
+              <polyline className="sc-leader" points={`${cx + 8},${cy} ${LABEL_X - 16},${ly} ${LABEL_X - 6},${ly}`} />
+              <text x={LABEL_X} y={ly + 4} textAnchor="start">
                 {r.label}
               </text>
             </g>

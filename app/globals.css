@@ -317,15 +317,7 @@ code,
 
 /* Hero */
 .hero {
-  display: grid;
-  gap: var(--s-6);
-  align-items: start;
-}
-@media (min-width: 60rem) {
-  .hero {
-    grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
-    gap: var(--s-7);
-  }
+  max-width: 60rem;
 }
 
 .facts {
@@ -1429,4 +1421,11 @@ pre.code {
   font-family: var(--mono);
   font-size: var(--t-sm);
   line-height: 1.6;
+}
+
+.sc-leader {
+  fill: none;
+  stroke: var(--muted);
+  stroke-width: 0.75;
+  opacity: 0.6;
 }

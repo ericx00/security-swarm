@@ -134,7 +134,7 @@ jobs:
           docker run --rm -v "$PWD/bench:/src:ro" -v "$PWD/reports:/out" bearer/bearer:latest \
             scan /src/src/main --format json --output /out/bearer.bearer.json --quiet --exit-code 0 || true
           test -s reports/bearer.bearer.json
-          docker run --rm bearer/bearer:latest version | head -1 > reports/bearer.version.txt
+          docker run --rm bearer/bearer:latest version 2>&1 | grep -m1 .  > reports/bearer.version.txt
       - uses: actions/upload-artifact@v5
         with:
           name: report-bearer
